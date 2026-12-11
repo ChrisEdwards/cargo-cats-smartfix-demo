@@ -826,10 +826,13 @@
                     <button class="btn-individual-exploit" onclick="runIndividualExploit('command-injection')">Command Injection</button>
                     <button class="btn-individual-exploit" onclick="runIndividualExploit('path-traversal')">Path Traversal</button>
                     <button class="btn-individual-exploit" onclick="runIndividualExploit('sql-injection')">SQL Injection</button>
-                    <button class="btn-individual-exploit" onclick="runIndividualExploit('log4shell')">Log4Shell</button>
+                    <button class="btn-individual-exploit" onclick="runIndividualExploit('log4shell-sleep')">Log4Shell Sleep</button>
+                    <button class="btn-individual-exploit" onclick="runIndividualExploit('log4shell-cmd-exec')">Log4Shell Cmd Exec</button>
                     <button class="btn-individual-exploit" onclick="runIndividualExploit('ssjs-injection')">SSJS Injection</button>
                     <button class="btn-individual-exploit" onclick="runIndividualExploit('xxe')">XXE</button>
                     <button class="btn-individual-exploit" onclick="runIndividualExploit('deserialization')">Untrusted Deserialization</button>
+                    <button class="btn-individual-exploit" onclick="runIndividualExploit('ssti')">CVE-2025-64087 RCE</button>
+                    <button class="btn-individual-exploit" onclick="runIndividualExploit('yaml-deserialization')">CVE-2018-1000210 RCE</button>
                 </div>
             </div>
             
@@ -873,7 +876,7 @@
                     
                     <div class="modal-option" onclick="showDeleteAllOption()">
                         <h4><i class="bi bi-trash3-fill"></i> Delete All Incidents & Issues</h4>
-                        <p>Remove all incidents and issues for applications starting with "{{ contrast_uniq_name }}-contrast-cargo-cats"</p>
+                        <p>Remove all incidents and issues for applications starting with "{{ contrast_uniq_name }}-cargocats"</p>
                     </div>
                 </div>
                 
@@ -881,7 +884,7 @@
                 <div id="deleteAllForm" class="modal-form hidden">
                     <h4><i class="bi bi-trash3-fill"></i> Delete All Incidents & Issues</h4>
                     <p style="margin-bottom: 15px; color: #dc3545; font-weight: 600;">
-                        ⚠️ This action will permanently delete ALL incidents and issues for applications starting with "{{ contrast_uniq_name }}-contrast-cargo-cats". This cannot be undone.
+                        ⚠️ This action will permanently delete ALL incidents and issues for applications starting with "{{ contrast_uniq_name }}-cargocats". This cannot be undone.
                     </p>
                     <p style="margin-bottom: 20px; color: #6c757d; font-style: italic;">
                         ℹ️ Note: Deletion is performed asynchronously and may take some time to complete. The cleanup process will continue in the background.
@@ -900,7 +903,7 @@
                     </p>
                     <div class="form-group">
                         <label for="applicationName">Application Name:</label>
-                        <input type="text" id="applicationName" placeholder="Enter application name (e.g., myapp-contrast-cargo-cats)" />
+                        <input type="text" id="applicationName" placeholder="Enter application name (e.g., myapp-cargocats)" />
                     </div>
                     <div class="form-buttons">
                         <button class="btn-secondary" onclick="showMainOptions()">Cancel</button>
@@ -1656,6 +1659,8 @@
             .then(data => {
                 if (data.status === 'success') {
                     showMessage(data.message, 'success');
+                } else if (data.status === 'warning') {
+                    showMessage(data.message, 'warning');
                 } else {
                     showMessage(data.message || 'Failed to delete all incidents/issues', 'error');
                 }

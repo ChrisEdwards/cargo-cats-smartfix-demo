@@ -40,6 +40,34 @@ roleRef:
 
 ---
 # ---------------------------------------------
+# RBAC - ClusterRole for reading the Contrast agent operator's
+# ClusterAgentConfiguration so console-ui can show the env in URLs
+# ---------------------------------------------
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-agent-config-reader
+rules:
+  - apiGroups: ["agents.contrastsecurity.com"]
+    resources: ["clusteragentconfigurations"]
+    verbs: ["get"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-agent-config-reader-binding
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-pod-monitor
+    namespace: {{ .Release.Namespace | default "default" }}
+roleRef:
+  kind: ClusterRole
+  name: {{ .Release.Name }}-agent-config-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# ---------------------------------------------
 # Deployment
 # ---------------------------------------------
 apiVersion: apps/v1
@@ -78,6 +106,8 @@ spec:
           env:
             - name: CONTRAST__AGENT__TOKEN
               value: {{ .Values.consoleui.contrastApiToken | default "" | quote }}
+            - name: TRAFFIC_AI_PHASE_ENABLED
+              value: {{ .Values.consoleui.trafficAiPhaseEnabled | quote }}
             - name: CONTRAST__UNIQ__NAME
               value: {{ .Values.consoleui.contrastUniqName | default "" | quote }}
             - name: CONTRAST__API__KEY
