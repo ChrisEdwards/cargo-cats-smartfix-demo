@@ -19,3 +19,4 @@ secrets.yaml
 *.pem
 *.key
 *.log
+.mcp*.json
