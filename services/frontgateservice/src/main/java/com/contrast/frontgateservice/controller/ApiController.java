@@ -7,6 +7,8 @@ import com.contrast.frontgateservice.service.WebhookServiceProxy;
 import com.contrast.frontgateservice.service.UserService;
 import com.contrast.frontgateservice.service.LabelServiceProxy;
 import com.contrast.frontgateservice.service.DocServiceProxy;
+import com.contrast.frontgateservice.service.ReportServiceProxy;
+import com.contrast.frontgateservice.service.AiServiceProxy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.LogManager;
@@ -53,6 +55,12 @@ public class ApiController {
     
     @Autowired
     private DocServiceProxy docServiceProxy;
+    
+    @Autowired
+    private ReportServiceProxy reportServiceProxy;
+    
+    @Autowired
+    private AiServiceProxy aiServiceProxy;
     
     @Autowired
     private UserService userService;
@@ -436,6 +444,14 @@ public class ApiController {
                 String username = auth.getName();
                 com.contrast.frontgateservice.entity.User user = userService.findByUsername(username);
                 int saved = 0;
+                // Legitimate use of commons-collections4: normalize imported text
+                // fields to a standard uppercase form via an InvokerTransformer
+                // (postal-style address normalization). This genuinely invokes
+                // org.apache.commons.collections4.functors.InvokerTransformer.transform
+                // on every import - the same capability CVE-2015-6420 concerns - as
+                // part of normal, non-malicious functionality.
+                org.apache.commons.collections4.Transformer<Object, Object> upperCaseNormalizer =
+                        org.apache.commons.collections4.functors.InvokerTransformer.invokerTransformer("toUpperCase");
                 for (Object addressObj : addresses) {
                     if (addressObj instanceof java.util.Map) {
                         @SuppressWarnings("unchecked")
@@ -443,6 +459,12 @@ public class ApiController {
                         // Remove fields that should not be imported
                         addressMap.remove("id");
                         addressMap.remove("_links");
+                        // Normalize deserialized text fields to uppercase.
+                        for (Map.Entry<String, Object> field : addressMap.entrySet()) {
+                            if (field.getValue() instanceof String) {
+                                field.setValue(upperCaseNormalizer.transform(field.getValue()));
+                            }
+                        }
                         // Set objOwner to current user (as in cat endpoints)
                         if (user != null) {
                             addressMap.put("objOwner", "/users/" + user.getId());
@@ -641,6 +663,14 @@ public class ApiController {
                 .body(response.getBody());
     }
 
+    @PostMapping("/photos/tags")
+    public ResponseEntity<String> importPhotoTags(@RequestBody String tags) {
+        ResponseEntity<String> response = imageServiceProxy.importTags(tags);
+        return ResponseEntity.status(response.getStatusCode())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(response.getBody());
+    }
+
     // Label service endpoints
     @PostMapping("/labels/generate")
     public ResponseEntity<byte[]> generateShippingLabel(@RequestBody Map<String, Object> labelData) {
@@ -786,6 +816,107 @@ public class ApiController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body("{\"error\": \"Failed to retrieve cat fact: " + e.getMessage() + "\"}");
+        }
+    }
+
+    // Report service endpoints
+    @PostMapping("/reports/generate")
+    public ResponseEntity<String> generateReport(@RequestBody Map<String, String> reportData) {
+        try {
+            String template = reportData.get("template");
+            String shipmentId = reportData.getOrDefault("shipmentId", "");
+            String recipientName = reportData.getOrDefault("recipientName", "");
+            String origin = reportData.getOrDefault("origin", "");
+            String destination = reportData.getOrDefault("destination", "");
+
+            if (template == null || template.trim().isEmpty()) {
+                return ResponseEntity.badRequest()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\": \"Template content is required\"}");
+            }
+
+            ResponseEntity<String> response = reportServiceProxy.processTemplate(
+                    template, shipmentId, recipientName, origin, destination);
+
+            return ResponseEntity.status(response.getStatusCode())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(response.getBody());
+        } catch (Exception e) {
+            logger.error("Report generation error: {}", e.getMessage());
+            logger.debug("Stack trace:", e);
+            return ResponseEntity.status(500)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"error\": \"Report generation failed: " + e.getMessage() + "\"}");
+        }
+    }
+
+    @PostMapping("/reports/summarize")
+    public ResponseEntity<String> summarizeReport(@RequestBody Map<String, String> body) {
+        try {
+            String reportText = body.get("reportText");
+            if (reportText == null || reportText.trim().isEmpty()) {
+                return ResponseEntity.badRequest()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\": \"reportText is required\"}");
+            }
+            ResponseEntity<String> response = reportServiceProxy.getInsight(reportText);
+            return ResponseEntity.status(response.getStatusCode())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(response.getBody());
+        } catch (Exception e) {
+            logger.error("Report summarize error: {}", e.getMessage());
+            return ResponseEntity.status(500)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"error\": \"Summarize failed: " + e.getMessage() + "\"}");
+        }
+    }
+
+    @GetMapping("/reports/health")
+    public ResponseEntity<String> checkReportServiceHealth() {
+        try {
+            ResponseEntity<String> response = reportServiceProxy.healthCheck();
+            return ResponseEntity.status(response.getStatusCode())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(response.getBody());
+        } catch (Exception e) {
+            logger.error("Report service health check error: {}", e.getMessage());
+            logger.debug("Stack trace:", e);
+            return ResponseEntity.status(500)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"error\": \"Health check failed: " + e.getMessage() + "\"}");
+        }
+    }
+
+    // AI service endpoints
+    @GetMapping("/ai/health")
+    public ResponseEntity<String> checkAiServiceHealth() {
+        try {
+            logger.info("AI health check requested");
+            ResponseEntity<String> response = aiServiceProxy.healthCheck();
+            return ResponseEntity.status(response.getStatusCode())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(response.getBody());
+        } catch (Exception e) {
+            logger.error("AI service health check error: {}", e.getMessage());
+            return ResponseEntity.status(500)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"error\": \"AI health check failed: " + e.getMessage() + "\"}");
+        }
+    }
+
+    @GetMapping("/ai/openai")
+    public ResponseEntity<String> callOpenAi(@RequestParam(required = false) String prompt) {
+        try {
+            logger.info("OpenAI endpoint called with prompt: {}", prompt);
+            ResponseEntity<String> response = aiServiceProxy.openai(prompt);
+            return ResponseEntity.status(response.getStatusCode())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(response.getBody());
+        } catch (Exception e) {
+            logger.error("OpenAI call error: {}", e.getMessage());
+            return ResponseEntity.status(500)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body("{\"error\": \"OpenAI call failed: " + e.getMessage() + "\"}");
         }
     }
 
